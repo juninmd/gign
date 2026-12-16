@@ -39,7 +39,7 @@
     "jest": "^30.5.2",
     "jiti": "^2.7.0",
     "prettier": "^3.10.3",
-    "semantic-release": "^25.0.9",
+    "semantic-release": "^26.0.2",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.2",
