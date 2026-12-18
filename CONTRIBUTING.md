@@ -19,10 +19,9 @@ To ensure code quality and a smooth development process, we have a robust CI/CD 
    - Code must follow **SOLID**, **DRY**, **KISS**, and **YAGNI** principles.
    - Files should not exceed 180 lines of code.
 4. **Pull Requests**:
-   - Create a PR against the `main` or `develop` branch.
-   - Ensure all CI checks (lint, test, build) pass successfully.
-   - Staging deployments happen automatically on PR creation.
-   - Manual approval is required for Production deployments once merged to `main`.
+   - Create a PR against `master`.
+   - Ensure all CI checks (lint, format, README check, tests, build) pass successfully.
+   - Releases are automated on `master` via semantic-release with Conventional Commits; no manual release approval is needed.
 
 ## Local Development
 

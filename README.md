@@ -18,7 +18,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/juninmd/gign?style=flat-square&color=success)](https://github.com/juninmd/gign/releases)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-brightgreen.svg?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
-[![codecov](https://img.shields.io/codecov/c/github/juninmd/gign/master?style=flat-square&logo=codecov)](https://codecov.io/gh/juninmd/gign)
+[![Validate](https://github.com/juninmd/gign/actions/workflows/validate.yml/badge.svg?branch=master)](https://github.com/juninmd/gign/actions/workflows/validate.yml)
 
 <p>
   <a href="#-recursos">Recursos</a> •
@@ -85,15 +85,21 @@ gign .
 
 # Em um diretório específico
 gign ./meu-projeto
+
+# Ajuda e versão
+gign --help
+gign --version
 ```
 
 <!-- flags -->
 
 ### Opções da CLI
 
-| Flag / Argumento | Descrição                                          |
-| ---------------- | -------------------------------------------------- |
-| `<path>`         | Diretório do projeto a ser analisado (padrão: `.`) |
+| Argumento / Flag  | Descrição                                          |
+| ----------------- | -------------------------------------------------- |
+| `<path>`          | Diretório do projeto a ser analisado (obrigatório) |
+| `-h`, `--help`    | Exibe o uso e uma descrição curta do comando       |
+| `-v`, `--version` | Exibe a versão instalada                           |
 
 Exemplo de saída:
 
@@ -196,8 +202,8 @@ custom-dist/
 ## ⚠️ Limites do detector
 
 - **Apenas raiz do diretório**: O `gign` inspeciona somente os arquivos localizados no nível superior do diretório indicado (`fs.readdirSync`), sem varrer subdiretórios recursivamente. Para monorepos, execute o `gign` individualmente na pasta de cada pacote ou defina regras personalizadas na raiz.
-- **Tamanho de arquivos JSON**: A leitura de arquivos JSON para resolução de atributos via `struct` ignora ou não deve ser executada em arquivos grandes (> 1 MiB) por motivos de segurança e desempenho.
-- **Necessidade de repositório Git**: O detector verifica a presença do diretório ou arquivo `.git` na raiz. Caso não seja encontrado, exibirá o aviso `[gign] Initialize a git repository, use "git init" command`.
+- **Tamanho de arquivos JSON**: A leitura de `.gignrc.json`, `package.json` e dos JSONs acessados via `struct` é limitada a 1 MiB; arquivos maiores são ignorados por segurança e desempenho.
+- **Repositório Git**: O detector verifica a presença do diretório ou arquivo `.git` na raiz. Caso não seja encontrado, exibe o aviso `[gign] Initialize a git repository, use "git init" command` e continua a geração.
 
 ---
 
@@ -216,11 +222,27 @@ flowchart LR
 3. **Composição:** carrega os templates de `src/data/templates.json`, adiciona as regras manuais e remove duplicatas linha a linha.
 4. **Gravação:** salva o `.gitignore` final no diretório alvo.
 
+### Estrutura do código
+
+```text
+index.ts                   # entrada da CLI (--help, --version e <path>)
+src/actions/generateFile.ts # orquestra detecção, preservação e escrita
+src/util/project.ts        # detecção via pattern.json/manual.json e configs do projeto
+src/util/templates.ts      # resolve templates/regras e deduplica seções
+src/util/preserve.ts       # mantém regras manuais ao regenerar o .gitignore
+src/util/os.ts             # detecta o sistema operacional
+src/data/                  # templates.json e rules.json embutidos
+pattern.json               # padrões de detecção por nome de arquivo
+manual.json                # regras manuais de detecção (path e struct)
+scripts/                   # sync-templates.mjs e check-readme.mjs
+tests/                     # testes Jest; tests/fixtures/node-ts é um projeto de exemplo
+```
+
 ---
 
 ## 🛠️ Stacks suportadas
 
-Mais de **900 ecossistemas** são detectados e suportados nativamente (948 tags mapeadas entre modelos e regras de detecção).
+Mais de **900 ecossistemas** são detectados e suportados nativamente: **960 tags únicas** entre `pattern.json` e `manual.json`, com **313 templates oficiais** de `github/gitignore` embutidos.
 
 <details>
 <summary><b>Ver as principais tecnologias detectadas</b></summary>
@@ -260,6 +282,7 @@ npm run test:coverage     # testes com cobertura
 npm run lint              # ESLint
 npm run format            # Prettier (escrita)
 npm run format:check      # Prettier (checagem)
+npm run check:readme      # valida o README.md
 npm run build             # bundle de produção em dist/
 npm run sync:templates    # atualiza templates a partir de github/gitignore
 ```
