@@ -5,6 +5,8 @@ jest.unstable_mockModule('fs', () => ({
     readdirSync: jest.fn(),
     existsSync: jest.fn(),
     readFileSync: jest.fn(),
+    realpathSync: jest.fn(),
+    statSync: jest.fn(),
   },
 }));
 
@@ -26,6 +28,8 @@ describe('project utility', () => {
     (fs.readdirSync as jest.Mock).mockReturnValue([]);
     (fs.existsSync as jest.Mock).mockReturnValue(false);
     (fs.readFileSync as jest.Mock).mockReturnValue('{}');
+    (fs.realpathSync as jest.Mock).mockImplementation((filepath: unknown) => filepath);
+    (fs.statSync as jest.Mock).mockReturnValue({ size: 100 });
   });
 
   it('should detect tags based on pattern.json and warn if .git is missing', () => {
@@ -195,6 +199,27 @@ describe('project utility', () => {
 
     expect(ignorePaths.list.values).toEqual(['build', 'dist']);
     expect(ignorePaths.missing.values).toEqual([]);
+  });
+
+  it('ignores JSON files larger than 1 MiB', () => {
+    (fs.readdirSync as jest.Mock).mockReturnValue(['.git', '.gignrc.json', 'huge.json']);
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.statSync as jest.Mock).mockImplementation((filepath: unknown) => ({
+      size: typeof filepath === 'string' && filepath.endsWith('huge.json') ? 1024 * 1024 + 1 : 100,
+    }));
+    (fs.readFileSync as jest.Mock).mockImplementation((filepath: unknown) => {
+      if (typeof filepath === 'string' && filepath.endsWith('.gignrc.json')) {
+        return JSON.stringify({
+          manual: [{ tag: 'huge', search: [{ filename: 'huge.json', struct: 'secret' }] }],
+        });
+      }
+      return JSON.stringify({ secret: 'leaked' });
+    });
+
+    const [, ignorePaths] = project('/dummy/dir');
+
+    expect(ignorePaths.huge?.values).toEqual([]);
+    expect(fs.readFileSync).not.toHaveBeenCalledWith(expect.stringContaining('huge.json'), 'utf8');
   });
 
   it('should not read files outside the project through manual search paths', () => {

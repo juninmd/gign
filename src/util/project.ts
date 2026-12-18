@@ -29,7 +29,27 @@ interface CustomConfig {
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+const MAX_JSON_BYTES = 1024 * 1024;
 const globCache = new Map<string, RegExp>();
+
+/** True when `target` is strictly below `root` (not root itself). */
+function isInside(root: string, target: string): boolean {
+  const relative = path.relative(root, target);
+  return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** Resolves `query` to a real path inside `root`, rejecting escapes through relative paths or symlinks. */
+function resolveInside(dir: string, realDir: string, query: string): string | undefined {
+  const candidate = path.resolve(dir, query);
+  if (!isInside(path.resolve(dir), candidate) || !fs.existsSync(candidate)) return undefined;
+  try {
+    const real = fs.realpathSync(candidate);
+    return isInside(realDir, real) ? real : undefined;
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
 
 /** Converts a simple glob (`*` and `?`) into an anchored regular expression. */
 function globToRegExp(glob: string): RegExp {
@@ -46,12 +66,10 @@ function globToRegExp(glob: string): RegExp {
 }
 
 /** Returns the entries of `dir` matching `query` (glob on names, or exact relative path when it has a slash). */
-function findMatches(dir: string, files: string[], query: string): string[] {
+function findMatches(dir: string, realDir: string, files: string[], query: string): string[] {
   if (query.includes('/') || query.includes('\\')) {
     // Queries come from the scanned repo's own config: never let them reach outside it
-    const relative = path.relative(dir, path.resolve(dir, query));
-    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return [];
-    return fs.existsSync(path.join(dir, query)) ? [query] : [];
+    return resolveInside(dir, realDir, query) ? [query] : [];
   }
   if (query.includes('*') || query.includes('?')) {
     const regex = globToRegExp(query);
@@ -60,10 +78,18 @@ function findMatches(dir: string, files: string[], query: string): string[] {
   return files.includes(query) ? [query] : [];
 }
 
-function readCustomConfig(file: string, label: string, pick: (json: any) => CustomConfig | undefined): CustomConfig {
-  if (!fs.existsSync(file)) return {};
+function readCustomConfig(
+  dir: string,
+  realDir: string,
+  file: string,
+  label: string,
+  pick: (json: any) => CustomConfig | undefined,
+): CustomConfig {
+  const target = resolveInside(dir, realDir, file);
+  if (!target) return {};
   try {
-    return pick(JSON.parse(fs.readFileSync(file, 'utf8'))) ?? {};
+    if (fs.statSync(target).size > MAX_JSON_BYTES) return {};
+    return pick(JSON.parse(fs.readFileSync(target, 'utf8'))) ?? {};
   } catch (error: unknown) {
     console.warn(`[gign] Failed to parse ${label}: ${errorMessage(error)}`);
     return {};
@@ -81,14 +107,15 @@ export default function getProjectTags(dir: string): [string[], IgnorePaths] {
   const ignorePaths: IgnorePaths = {};
 
   const files = fs.readdirSync(dir);
+  const realDir = fs.realpathSync(dir);
 
   if (!files.includes('.git')) {
     console.warn('[gign] Initialize a git repository, use "git init" command');
   }
 
   const customConfigs = [
-    readCustomConfig(path.join(dir, '.gignrc.json'), '.gignrc.json', (json) => json),
-    readCustomConfig(path.join(dir, 'package.json'), 'package.json', (json) => json?.gign),
+    readCustomConfig(dir, realDir, '.gignrc.json', '.gignrc.json', (json) => json),
+    readCustomConfig(dir, realDir, 'package.json', 'package.json', (json) => json?.gign),
   ];
   const customPatterns = customConfigs.flatMap((c) => (Array.isArray(c.pattern) ? c.pattern : []));
   const customManuals = customConfigs.flatMap((c) => (Array.isArray(c.manual) ? c.manual : []));
@@ -99,7 +126,7 @@ export default function getProjectTags(dir: string): [string[], IgnorePaths] {
   for (const entry of allPatterns) {
     const key = Object.keys(entry)[0];
     if (!key || tags.has(key) || !Array.isArray(entry[key])) continue;
-    if (entry[key].some((query) => findMatches(dir, files, query).length > 0)) tags.add(key);
+    if (entry[key].some((query) => findMatches(dir, realDir, files, query).length > 0)) tags.add(key);
   }
 
   const addValue = (tag: string, value: string) => {
@@ -110,7 +137,7 @@ export default function getProjectTags(dir: string): [string[], IgnorePaths] {
   for (const item of allManuals) {
     if (!item?.tag || !Array.isArray(item.search)) continue;
     for (const query of item.search) {
-      const matchedFiles = findMatches(dir, files, query.filename);
+      const matchedFiles = findMatches(dir, realDir, files, query.filename);
       if (matchedFiles.length === 0) continue;
 
       // Register the tag even when nothing is collected, mirroring the detection result
@@ -119,7 +146,9 @@ export default function getProjectTags(dir: string): [string[], IgnorePaths] {
       if (query.struct) {
         for (const file of matchedFiles) {
           try {
-            const obj = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
+            const target = resolveInside(dir, realDir, file);
+            if (!target || fs.statSync(target).size > MAX_JSON_BYTES) continue;
+            const obj = JSON.parse(fs.readFileSync(target, 'utf8'));
             const found = accessAttrObj(obj as Record<string, unknown>, query.struct);
             const values = Array.isArray(found) ? found : [found];
             values
