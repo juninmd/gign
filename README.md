@@ -112,6 +112,8 @@ Exemplo de saída:
 
 O arquivo gerado já vem organizado por seções, pronto para ser versionado. ✅
 
+![Execução real da CLI gign em um projeto Node/TypeScript](docs/evidence/cli-output.png)
+
 Se já existir um `.gitignore`, as regras escritas à mão são mantidas na seção `Custom rules (preserved)` (as que o gign também gera não se repetem). Seções geradas são recriadas a cada execução; uma regra acrescentada dentro delas (por exemplo, no fim do arquivo) também vai para `Custom rules (preserved)`.
 
 ---
@@ -267,6 +269,9 @@ Entregas totalmente automatizadas:
 - **Conventional Commits:** `feat:`, `fix:`, `perf:` e `BREAKING CHANGE` definem o bump de versão (minor, patch ou major).
 - **semantic-release:** analisa os commits, calcula a próxima versão e gera tags e notas de release, sem aprovação manual.
 - **Publicação no npm:** a cada push em `master`, o GitHub Actions valida testes e lint, compila o bundle e publica no [npm](https://www.npmjs.com/package/gign) com **proveniência**.
+- **Guardrails de CI:** os workflows `validate.yml`, `security.yml`, `sast.yml` e `comments-scan.yml` chamam os reusable workflows de `juninmd/base-actions@main`; actions de terceiros ficam fixadas por SHA e todos os workflows declaram `permissions`, `timeout-minutes` e `concurrency` conforme o baseline.
+
+![Guardrails de CI e higiene dos workflows](docs/evidence/base-actions-guardrails.png)
 
 ---
 
