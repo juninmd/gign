@@ -36,7 +36,10 @@ export function readCustomRules(file: string, generated: Section[] = []): string
 
   const lines = content.split(/\r?\n/);
   const custom: string[] = [];
-  const regenerated = new Map(generated.map(({ title, lines: rules }) => [title, new Set(rules.map((r) => r.trim()))]));
+  // Two sections may share a title: an "amplify" folder and the paths of the amplify tag are both "amplify (project)"
+  const regenerated = new Map<string, Set<string>>();
+  for (const { title, lines: rules } of generated)
+    regenerated.set(title, new Set([...(regenerated.get(title) ?? []), ...rules.map((r) => r.trim())]));
   // Decides whether a rule under the current header is the user's; regenerated rules are not.
   let isCustom = (_rule: string): boolean => true;
   for (const line of lines) {

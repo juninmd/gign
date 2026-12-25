@@ -81,6 +81,51 @@ describe('CLI on a repository with several projects', () => {
     expect(run().gitignore).not.toContain('services/api');
   });
 
+  it('repeats for a project the rules that only reach the root', () => {
+    add('requirements.txt');
+    add('composer.json', '{}');
+    add('services/shop/composer.json', '{}');
+    const { gitignore } = run();
+    expect(ignored('services/shop/vendor/autoload.php')).toBe(true);
+    expect(ignored('services/api/.streamlit/secrets.toml')).toBe(true);
+    // Editor and Yarn folders would fill the file with lines that no package needs
+    expect(gitignore).not.toContain('packages/ui/');
+  });
+
+  it('keeps the exact file when a folder has the name of a tag', () => {
+    add('amplify/package.json', '{}');
+    add('amplify/go.mod');
+    const first = run().gitignore;
+    expect(first.match(/^### amplify \(project\) ###$/gm)).toHaveLength(2);
+    expect(run().gitignore).toBe(first);
+    expect(first).not.toContain('Custom rules');
+  });
+
+  it('writes nothing for a folder the user ignores by hand or for a submodule', () => {
+    add('external/tool/Cargo.toml');
+    add('packages/old/Cargo.toml');
+    add('modules/lib/Cargo.toml');
+    add('modules/lib/.git', 'gitdir: ../../.git/modules/lib');
+    add('.gitignore', '/external/\npackages/old\n!/packages/ui/dist\n');
+    const { gitignore } = run();
+    expect(gitignore).not.toMatch(/external\/tool|packages\/old\/|modules\/lib/);
+    expect(gitignore).toMatch(/Custom rules \(preserved\) ###\n\/external\/\npackages\/old\n!\/packages\/ui\/dist\n/);
+    expect(run().gitignore).toBe(gitignore);
+  });
+
+  it('does not hide the images of a package that has a logo', () => {
+    add('packages/ui/logo.png');
+    run();
+    expect(ignored('packages/ui/docs/screen.png')).toBe(false);
+  });
+
+  it('lets the .gitignore inside a project have the last word', () => {
+    add('services/api/.gitignore', '!lib/\n');
+    run();
+    expect(ignored('services/api/lib/six.py')).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'services/api/.gitignore'), 'utf8')).toBe('!lib/\n');
+  });
+
   it('looks as deep as --depth says and refuses anything else', () => {
     expect(run('--depth', '0').gitignore).not.toContain('(project) ###\nservices');
     expect(run('--depth', '0').gitignore).not.toContain('services/api');

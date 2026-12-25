@@ -131,7 +131,7 @@ services/api/**/*.py[codz]
 services/api/**/lib/
 ```
 
-Assim, o `lib/` que o Python ignora em `services/api` não esconde o código de `packages/ui/lib`. O que a raiz já ignora não é repetido.
+Assim, o `lib/` que o Python ignora em `services/api` não esconde o código de `packages/ui/lib`. O que a raiz já ignora não é repetido, e um `.gitignore` dentro da pasta continua valendo por cima.
 
 ---
 
@@ -220,7 +220,7 @@ custom-dist/
 
 ## ⚠️ Limites do detector
 
-- **Subpastas**: só conta como projeto a pasta que tem um manifesto (`package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `pom.xml`, `*.tf` e semelhantes), até dois níveis abaixo da raiz ou o que `--depth` disser. Pastas ocultas, de dependências, de build e `fixtures` não são percorridas.
+- **Subpastas**: só conta como projeto a pasta que tem um manifesto (`package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `pom.xml`, `*.tf` e semelhantes), até dois níveis abaixo da raiz ou o que `--depth` disser. Pastas ocultas, de dependências, de build e `fixtures`, submódulos e pastas que o seu `.gitignore` já ignora pelo nome não são percorridas.
 - **Tamanho de arquivos JSON**: A leitura de `.gignrc.json`, `package.json` e dos JSONs acessados via `struct` é limitada a 1 MiB; arquivos maiores são ignorados por segurança e desempenho.
 - **Repositório Git**: O detector verifica a presença do diretório ou arquivo `.git` na raiz. Caso não seja encontrado, exibe o aviso `[gign] Initialize a git repository, use "git init" command` e continua a geração.
 

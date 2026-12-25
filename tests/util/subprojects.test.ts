@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { findSubprojects, scopePaths, scopeRules } from '../../src/util/subprojects.js';
+import { findSubprojects, ignoredFolders, isMissingFrom, scopePaths, scopeRules } from '../../src/util/subprojects.js';
 
 describe('findSubprojects', () => {
   let dir: string;
@@ -29,6 +29,29 @@ describe('findSubprojects', () => {
     add('real/readme.txt');
     fs.symlinkSync(dir, path.join(dir, 'real', 'loop'), 'dir');
     expect(findSubprojects(dir, 5)).toEqual([]);
+  });
+
+  it('leaves out a folder whose name would write rules of its own', () => {
+    add('x\n*/go.mod');
+    expect(findSubprojects(dir)).toEqual([]);
+  });
+});
+
+describe('ignoredFolders', () => {
+  it('reads plain names, and a negation brings the folder back', () => {
+    const isIgnored = ignoredFolders(['tmp/', '/old', 'a/b', '*.log', 'lib', '!/packages/lib/', '**/gen']);
+    expect(['tmp', 'x/tmp', 'old', 'a/b', 'lib', 'x/gen'].filter(isIgnored)).toHaveLength(6);
+    expect(['x/old', 'x/a/b', 'packages/lib', 'app'].filter(isIgnored)).toEqual([]);
+  });
+});
+
+describe('isMissingFrom', () => {
+  it('counts only the rules of the root that reach the project', () => {
+    const root = new Set(['target', 'dist', '/vendor/', '**/*.set/x', 'docs/_build/', 'src-tauri/target', '.yarn/*']);
+    const missing = (folder: string, rules: string[]) => rules.filter(isMissingFrom(root, '/nowhere', folder));
+    const rules = ['target/', '/dist', 'web/dist/', '**/*.set/x', '/vendor/', 'docs/_build/', '.yarn/*', '*.pyc'];
+    expect(missing('api', rules)).toEqual(['/vendor/', 'docs/_build/', '*.pyc']);
+    expect(missing('src-tauri', ['src-tauri/target'])).toEqual([]);
   });
 });
 

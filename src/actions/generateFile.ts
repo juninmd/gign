@@ -4,7 +4,14 @@ import getOS from '../util/os.js';
 import getProjectTags from '../util/project.js';
 import { readCustomRules, CUSTOM_TITLE, SECURITY_TITLE } from '../util/preserve.js';
 import { buildSections, renderSections, resolveTag, type Section } from '../util/templates.js';
-import { DEFAULT_DEPTH, findSubprojects, scopePaths, scopeRules } from '../util/subprojects.js';
+import {
+  DEFAULT_DEPTH,
+  findSubprojects,
+  ignoredFolders,
+  isMissingFrom,
+  scopePaths,
+  scopeRules,
+} from '../util/subprojects.js';
 
 const SECURITY_LINES = [
   '.env',
@@ -29,6 +36,9 @@ const SECURITY_LINES = [
   '*.tfvars',
 ];
 
+/** One logo or patch at the top of a package must not hide every image or patch that it ships. */
+const CONTENT_TAGS = new Set(['images', 'diff']);
+
 interface Subproject {
   folder: string;
   tags: string[];
@@ -36,12 +46,13 @@ interface Subproject {
 }
 
 /** Rules that each project below the root needs and that the root sections do not already cover. */
-function describeSubprojects(root: string, depth: number, covered: Set<string>): Subproject[] {
-  // "target" also covers "target/"
-  const isNew = (rule: string): boolean => !covered.has(rule.trim()) && !covered.has(rule.trim().replace(/\/$/, ''));
-  return findSubprojects(root, depth).flatMap((folder) => {
+function describeSubprojects(root: string, depth: number, covered: Set<string>, custom: string[]): Subproject[] {
+  return findSubprojects(root, depth, ignoredFolders([...covered, ...custom])).flatMap((folder) => {
+    const isNew = isMissingFrom(covered, root, folder);
     const [tags, manual] = getProjectTags(path.join(root, folder), { nested: true });
-    const newTags = tags.filter((tag) => resolveTag(tag).some((rule) => /^[^#!\s]/.test(rule) && isNew(rule)));
+    const newTags = tags.filter(
+      (tag) => !CONTENT_TAGS.has(tag) && resolveTag(tag).some((rule) => /^[^#!\s]/.test(rule) && isNew(rule)),
+    );
     const lines = [
       ...newTags.flatMap((tag) => scopeRules(folder, resolveTag(tag).filter(isNew))),
       ...Object.values(manual).flatMap(({ values }) => scopePaths(folder, values.filter(isNew))),
@@ -79,11 +90,12 @@ export default async function generateFile(dir: string, depth = DEFAULT_DEPTH): 
       sections.push({ title: `${tag} (project)`, lines: ignoreManual[tag]?.values ?? [] });
     }
     const covered = new Set(sections.flatMap(({ lines }) => lines.map((line) => line.trim())));
-    const subprojects = describeSubprojects(resolvedDir, depth, covered);
-    sections.push(...subprojects.map(({ section }) => section));
-    sections.push({ title: SECURITY_TITLE, lines: SECURITY_LINES });
-
     const outputPath = path.join(resolvedDir, '.gitignore');
+    const security = { title: SECURITY_TITLE, lines: SECURITY_LINES };
+    const handWritten = readCustomRules(outputPath, [...sections, security]);
+    const subprojects = describeSubprojects(resolvedDir, depth, covered, handWritten);
+    sections.push(...subprojects.map(({ section }) => section), security);
+
     // Rules the user wrote by hand must survive regeneration; renderSections drops the ones already generated
     const custom = readCustomRules(outputPath, sections);
     if (custom.length > 0) sections.push({ title: CUSTOM_TITLE, lines: custom });
