@@ -86,6 +86,9 @@ gign .
 # Em um diretório específico
 gign ./meu-projeto
 
+# Monorepo com projetos em pastas mais fundas que dois níveis
+gign . --depth 4
+
 # Ajuda e versão
 gign --help
 gign --version
@@ -95,11 +98,12 @@ gign --version
 
 ### Opções da CLI
 
-| Argumento / Flag  | Descrição                                          |
-| ----------------- | -------------------------------------------------- |
-| `<path>`          | Diretório do projeto a ser analisado (obrigatório) |
-| `-h`, `--help`    | Exibe o uso e uma descrição curta do comando       |
-| `-v`, `--version` | Exibe a versão instalada                           |
+| Argumento / Flag  | Descrição                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------ |
+| `<path>`          | Diretório do projeto a ser analisado (obrigatório)                                         |
+| `--depth <n>`     | Quantos níveis de subpastas procurar por outros projetos, de 0 a 5 (padrão 2; `0` desliga) |
+| `-h`, `--help`    | Exibe o uso e uma descrição curta do comando                                               |
+| `-v`, `--version` | Exibe a versão instalada                                                                   |
 
 Exemplo de saída:
 
@@ -115,6 +119,19 @@ O arquivo gerado já vem organizado por seções, pronto para ser versionado. �
 ![Execução real da CLI gign em um projeto Node/TypeScript](docs/evidence/cli-output.png)
 
 Se já existir um `.gitignore`, as regras escritas à mão são mantidas na seção `Custom rules (preserved)` (as que o gign também gera não se repetem). Seções geradas são recriadas a cada execução; uma regra acrescentada dentro delas (por exemplo, no fim do arquivo) também vai para `Custom rules (preserved)`.
+
+### Monorepos
+
+O `gign` também procura projetos nas subpastas e escreve as regras de cada um só para a pasta dele. Com um `package.json` na raiz e um `requirements.txt` em `services/api`, o resultado inclui:
+
+```gitignore
+### services/api (project) ###
+services/api/**/__pycache__/
+services/api/**/*.py[codz]
+services/api/**/lib/
+```
+
+Assim, o `lib/` que o Python ignora em `services/api` não esconde o código de `packages/ui/lib`. O que a raiz já ignora não é repetido, e um `.gitignore` dentro da pasta continua valendo por cima.
 
 ---
 
@@ -203,7 +220,7 @@ custom-dist/
 
 ## ⚠️ Limites do detector
 
-- **Apenas raiz do diretório**: O `gign` inspeciona somente os arquivos localizados no nível superior do diretório indicado (`fs.readdirSync`), sem varrer subdiretórios recursivamente. Para monorepos, execute o `gign` individualmente na pasta de cada pacote ou defina regras personalizadas na raiz.
+- **Subpastas**: só conta como projeto a pasta que tem um manifesto (`package.json`, `Cargo.toml`, `requirements.txt`, `go.mod`, `pom.xml`, `*.tf` e semelhantes), até dois níveis abaixo da raiz ou o que `--depth` disser. Pastas ocultas, de dependências, de build e `fixtures`, submódulos e pastas que o seu `.gitignore` já ignora pelo nome não são percorridas.
 - **Tamanho de arquivos JSON**: A leitura de `.gignrc.json`, `package.json` e dos JSONs acessados via `struct` é limitada a 1 MiB; arquivos maiores são ignorados por segurança e desempenho.
 - **Repositório Git**: O detector verifica a presença do diretório ou arquivo `.git` na raiz. Caso não seja encontrado, exibe o aviso `[gign] Initialize a git repository, use "git init" command` e continua a geração.
 

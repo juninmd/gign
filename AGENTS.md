@@ -16,7 +16,7 @@ templates from github/gitignore, bundled in the package. No runtime dependencies
 ```
 index.ts              # CLI entry
 src/actions/          # generateFile (orchestration)
-src/util/             # project detection (project.ts), templates/dedupe (templates.ts), os, preserve
+src/util/             # project detection (project.ts), templates/dedupe (templates.ts), subfolder projects (subprojects.ts), os, preserve
 src/data/             # bundled templates.json (github/gitignore) and rules.json (aliases + extra lines)
 pattern.json          # detection patterns by file name (ships as data)
 manual.json           # manual detection rules (tag, search by filename and path)
@@ -49,6 +49,7 @@ gign <path>               # generates .gitignore for the project at <path> (afte
 - Detection lives in `pattern.json` and `manual.json`; ignore content lives in `src/data/`.
 - Releases: Conventional Commits drive semantic-release (`.github/workflows/release.yml`). Pushing to `master` automatically
   tags, releases and publishes to npm with provenance (needs the `NPM_TOKEN` secret). No manual PR approval is required.
+- Rules found in a subfolder must stay scoped to it (`scopeRules`); `tests/integration/monorepo.test.ts` asks `git check-ignore`, not the text.
 - Never bump the `package.json` version by hand.
 
 <!-- base-actions-main-policy -->
