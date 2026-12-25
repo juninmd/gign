@@ -3,7 +3,8 @@ import path from 'path';
 import getOS from '../util/os.js';
 import getProjectTags from '../util/project.js';
 import { readCustomRules, CUSTOM_TITLE, SECURITY_TITLE } from '../util/preserve.js';
-import { buildSections, renderSections } from '../util/templates.js';
+import { buildSections, renderSections, resolveTag, type Section } from '../util/templates.js';
+import { DEFAULT_DEPTH, findSubprojects, scopePaths, scopeRules } from '../util/subprojects.js';
 
 const SECURITY_LINES = [
   '.env',
@@ -28,8 +29,29 @@ const SECURITY_LINES = [
   '*.tfvars',
 ];
 
+interface Subproject {
+  folder: string;
+  tags: string[];
+  section: Section;
+}
+
+/** Rules that each project below the root needs and that the root sections do not already cover. */
+function describeSubprojects(root: string, depth: number, covered: Set<string>): Subproject[] {
+  // "target" also covers "target/"
+  const isNew = (rule: string): boolean => !covered.has(rule.trim()) && !covered.has(rule.trim().replace(/\/$/, ''));
+  return findSubprojects(root, depth).flatMap((folder) => {
+    const [tags, manual] = getProjectTags(path.join(root, folder), { nested: true });
+    const newTags = tags.filter((tag) => resolveTag(tag).some((rule) => /^[^#!\s]/.test(rule) && isNew(rule)));
+    const lines = [
+      ...newTags.flatMap((tag) => scopeRules(folder, resolveTag(tag).filter(isNew))),
+      ...Object.values(manual).flatMap(({ values }) => scopePaths(folder, values.filter(isNew))),
+    ];
+    return lines.length > 0 ? [{ folder, tags: newTags, section: { title: `${folder} (project)`, lines } }] : [];
+  });
+}
+
 /** Writes the .gitignore for `dir`. Resolves to false when the run failed. */
-export default async function generateFile(dir: string): Promise<boolean> {
+export default async function generateFile(dir: string, depth = DEFAULT_DEPTH): Promise<boolean> {
   try {
     if (!dir || typeof dir !== 'string') {
       console.warn('[gign] Invalid directory path');
@@ -56,6 +78,9 @@ export default async function generateFile(dir: string): Promise<boolean> {
     for (const tag of manualTags) {
       sections.push({ title: `${tag} (project)`, lines: ignoreManual[tag]?.values ?? [] });
     }
+    const covered = new Set(sections.flatMap(({ lines }) => lines.map((line) => line.trim())));
+    const subprojects = describeSubprojects(resolvedDir, depth, covered);
+    sections.push(...subprojects.map(({ section }) => section));
     sections.push({ title: SECURITY_TITLE, lines: SECURITY_LINES });
 
     const outputPath = path.join(resolvedDir, '.gitignore');
@@ -64,7 +89,7 @@ export default async function generateFile(dir: string): Promise<boolean> {
     if (custom.length > 0) sections.push({ title: CUSTOM_TITLE, lines: custom });
     fs.writeFileSync(outputPath, renderSections(sections));
 
-    if (manualTags.length === 0 && projectTags.length === 0) {
+    if (manualTags.length === 0 && projectTags.length === 0 && subprojects.length === 0) {
       console.info(`[gign] nothing detected (only OS and security defaults applied)`);
       return true;
     }
@@ -72,6 +97,8 @@ export default async function generateFile(dir: string): Promise<boolean> {
     console.info(`[gign] generated at ${outputPath}`);
     if (projectTags.length > 0) console.info(`[gign] tags: ${tags.join(',')}`);
     if (manualTags.length > 0) console.info(`[gign] manual tags: ${manualTags.join(',')}`);
+    for (const { folder, tags: found } of subprojects)
+      console.info(`[gign] ${folder}: ${found.join(',') || 'own paths'}`);
     if (missing.length > 0) console.info(`[gign] no bundled rules for: ${missing.join(',')}`);
     return true;
   } catch (ex: unknown) {
