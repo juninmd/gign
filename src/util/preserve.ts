@@ -35,7 +35,10 @@ export function readCustomRules(file: string, generated: Section[] = []): string
     throw error;
   }
 
-  const regenerated = new Map(generated.map(({ title, lines: rules }) => [title, new Set(rules.map((r) => r.trim()))]));
+  // Two sections may share a title: an "amplify" folder and the paths of the amplify tag are both "amplify (project)"
+  const regenerated = new Map<string, Set<string>>();
+  for (const { title, lines: known } of generated)
+    regenerated.set(title, new Set([...(regenerated.get(title) ?? []), ...known.map((r) => r.trim())]));
   const emitted = new Set([...regenerated.values()].flatMap((known) => [...known]));
   // Negations depend on position, so an equal generated line does not replace the user's one
   const isNew = (line: string): boolean => line.trimStart().startsWith('!') || !emitted.has(line.trim());

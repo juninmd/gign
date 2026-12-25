@@ -102,14 +102,14 @@ function accessAttrObj(obj: Record<string, unknown>, struct: string): unknown {
   }, obj);
 }
 
-export default function getProjectTags(dir: string): [string[], IgnorePaths] {
+export default function getProjectTags(dir: string, { nested = false } = {}): [string[], IgnorePaths] {
   const tags = new Set<string>();
   const ignorePaths: IgnorePaths = {};
 
   const files = fs.readdirSync(dir);
   const realDir = fs.realpathSync(dir);
 
-  if (!files.includes('.git')) {
+  if (!nested && !files.includes('.git')) {
     console.warn('[gign] Initialize a git repository, use "git init" command');
   }
 
