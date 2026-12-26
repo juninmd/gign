@@ -23,8 +23,8 @@ export interface ManualConfig {
 }
 
 interface CustomConfig {
-  pattern?: PatternConfig[];
-  manual?: ManualConfig[];
+  pattern: PatternConfig[];
+  manual: ManualConfig[];
 }
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -78,21 +78,66 @@ function findMatches(dir: string, realDir: string, files: string[], query: strin
   return files.includes(query) ? [query] : [];
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+/** Keeps the usable entries of a hand-written config and warns about each one it has to ignore. */
+function checkConfig(config: Record<string, unknown>, label: string): CustomConfig {
+  const valid: CustomConfig = { pattern: [], manual: [] };
+  const ignore = (where: string, expected: string): void =>
+    console.warn(`[gign] ${label}: ignoring ${where}, expected ${expected}`);
+  const list = (key: 'pattern' | 'manual'): unknown[] => {
+    const value = config[key];
+    if (Array.isArray(value)) return value;
+    if (value !== undefined) ignore(`"${key}"`, 'a list');
+    return [];
+  };
+
+  list('pattern').forEach((entry, i) => {
+    if (!isRecord(entry)) return ignore(`pattern[${i}]`, 'an object like { "tag": ["file"] }');
+    // One entry per tag: detection reads only the first key of each entry
+    for (const [tag, files] of Object.entries(entry)) {
+      if (!Array.isArray(files)) ignore(`pattern[${i}].${tag}`, 'a list of file names');
+      else {
+        if (!files.every(isText)) ignore(`part of pattern[${i}].${tag}`, 'only file names');
+        valid.pattern.push({ [tag]: files.filter(isText) });
+      }
+    }
+  });
+
+  list('manual').forEach((entry, i) => {
+    if (!isRecord(entry) || !isText(entry.tag) || !Array.isArray(entry.search)) {
+      return ignore(`manual[${i}]`, 'an object with "tag" and a "search" list');
+    }
+    const search = entry.search.filter((query, j): query is ManualSearch => {
+      const ok = isRecord(query) && isText(query.filename) && (isText(query.path) || isText(query.struct));
+      if (!ok) ignore(`manual[${i}].search[${j}]`, '"filename" with "path" or "struct"');
+      return ok;
+    });
+    valid.manual.push({ tag: entry.tag, search });
+  });
+
+  return valid;
+}
+
 function readCustomConfig(
   dir: string,
   realDir: string,
   file: string,
   label: string,
-  pick: (json: any) => CustomConfig | undefined,
+  pick: (json: any) => unknown,
 ): CustomConfig {
+  const none: CustomConfig = { pattern: [], manual: [] };
   const target = resolveInside(dir, realDir, file);
-  if (!target) return {};
+  if (!target) return none;
   try {
-    if (fs.statSync(target).size > MAX_JSON_BYTES) return {};
-    return pick(JSON.parse(fs.readFileSync(target, 'utf8'))) ?? {};
+    if (fs.statSync(target).size > MAX_JSON_BYTES) return none;
+    const config = pick(JSON.parse(fs.readFileSync(target, 'utf8')));
+    return isRecord(config) ? checkConfig(config, label) : none;
   } catch (error: unknown) {
     console.warn(`[gign] Failed to parse ${label}: ${errorMessage(error)}`);
-    return {};
+    return none;
   }
 }
 
@@ -117,8 +162,8 @@ export default function getProjectTags(dir: string, { nested = false } = {}): [s
     readCustomConfig(dir, realDir, '.gignrc.json', '.gignrc.json', (json) => json),
     readCustomConfig(dir, realDir, 'package.json', 'package.json', (json) => json?.gign),
   ];
-  const customPatterns = customConfigs.flatMap((c) => (Array.isArray(c.pattern) ? c.pattern : []));
-  const customManuals = customConfigs.flatMap((c) => (Array.isArray(c.manual) ? c.manual : []));
+  const customPatterns = customConfigs.flatMap((c) => c.pattern);
+  const customManuals = customConfigs.flatMap((c) => c.manual);
 
   const allPatterns = [...pattern, ...customPatterns] as PatternConfig[];
   const allManuals = [...manual, ...customManuals] as ManualConfig[];

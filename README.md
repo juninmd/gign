@@ -206,6 +206,8 @@ Ambos os formatos aceitam as propriedades `pattern` e `manual`.
   - **`path`**: Adiciona um caminho relativo direto (ex: `"build-output/"`) ao `.gitignore` sob o título `### <tag> (project) ###`.
   - **`struct`**: Especifica um caminho pontilhado dentro de um arquivo JSON (ex: `"build.outDir"`). O `gign` lê o JSON, extrai o valor do atributo e adiciona as entradas correspondentes ao `.gitignore`.
 
+Uma entrada escrita errado (por exemplo, sem `filename` ou com um número no lugar do nome) é ignorada com um aviso que diz qual é; o resto da configuração continua valendo.
+
 ### Resultado esperado no `.gitignore`
 
 Considerando que `config/app.json` contenha `{"build": {"outDir": "custom-dist/"}}` e `meuarquivo.txt` esteja presente na raiz do projeto:
