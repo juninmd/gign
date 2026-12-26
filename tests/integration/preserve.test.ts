@@ -31,6 +31,18 @@ describe('CLI keeps hand-written rules', () => {
     expect(fs.readFileSync(file(), 'utf8')).toBe(first);
   });
 
+  it('keeps the comments and spacing that explain the hand-written rules', () => {
+    const own = '# Client reports, never commit\nreports/\n\n# Local dump\n*.local.sql\n!sample.local.sql\n';
+    fs.writeFileSync(file(), own);
+
+    run();
+    const first = fs.readFileSync(file(), 'utf8');
+    expect(first.endsWith(`### Custom rules (preserved) ###\n${own}`)).toBe(true);
+
+    run();
+    expect(fs.readFileSync(file(), 'utf8')).toBe(first);
+  });
+
   it('keeps a rule appended to the end of a generated .gitignore', () => {
     // Appending is the natural way to add a rule; it lands under the last generated section.
     run();

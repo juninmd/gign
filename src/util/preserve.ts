@@ -20,10 +20,11 @@ const isGeneratedHeader = (line: string): boolean => {
 const isPattern = (line: string): boolean => line.trim() !== '' && !line.trimStart().startsWith('#');
 
 /**
- * Returns the rules of an existing .gitignore that gign would otherwise destroy: every rule of a
- * hand-written file (no gign section header yet), the rules kept under the preserved section of
- * a previous run, and rules the user added inside a section that `generated` writes again (e.g.
- * appended at the end of the file). Sections not regenerated in this run are dropped entirely.
+ * Returns the lines of an existing .gitignore that gign would otherwise destroy: the rules and
+ * comments of a hand-written file (no gign section header yet), those kept under the preserved
+ * section of a previous run, and rules the user added inside a section that `generated` writes again
+ * (e.g. appended at the end of the file). Sections not regenerated in this run are dropped entirely,
+ * and so is a comment whose rules are all generated now.
  */
 export function readCustomRules(file: string, generated: Section[] = []): string[] {
   let content: string;
@@ -34,20 +35,56 @@ export function readCustomRules(file: string, generated: Section[] = []): string
     throw error;
   }
 
-  const lines = content.split(/\r?\n/);
-  const custom: string[] = [];
   // Two sections may share a title: an "amplify" folder and the paths of the amplify tag are both "amplify (project)"
   const regenerated = new Map<string, Set<string>>();
-  for (const { title, lines: rules } of generated)
-    regenerated.set(title, new Set([...(regenerated.get(title) ?? []), ...rules.map((r) => r.trim())]));
-  // Decides whether a rule under the current header is the user's; regenerated rules are not.
-  let isCustom = (_rule: string): boolean => true;
-  for (const line of lines) {
-    if (line === `### ${CUSTOM_TITLE} ###` || (HEADER.test(line) && !isGeneratedHeader(line))) isCustom = () => true;
-    else if (isGeneratedHeader(line)) {
+  for (const { title, lines: known } of generated)
+    regenerated.set(title, new Set([...(regenerated.get(title) ?? []), ...known.map((r) => r.trim())]));
+  const emitted = new Set([...regenerated.values()].flatMap((known) => [...known]));
+  // Negations depend on position, so an equal generated line does not replace the user's one
+  const isNew = (line: string): boolean => line.trimStart().startsWith('!') || !emitted.has(line.trim());
+
+  const custom: string[] = [];
+  // A group is a run of comments and the rules right below it: they are kept or dropped together
+  let comments: string[] = [];
+  let rules: string[] = [];
+  let handWritten = true;
+  // Decides whether a line under the current header is the user's; regenerated lines are not.
+  let isCustom = (_line: string): boolean => true;
+
+  const endGroup = (): void => {
+    const keep = rules.length > 0 ? rules.some(isNew) : handWritten && comments.some(isNew);
+    if (keep) custom.push(...comments, ...rules);
+    comments = [];
+    rules = [];
+  };
+
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    const isPreserved = line === `### ${CUSTOM_TITLE} ###`;
+    if (line.trim() === '' || isPreserved || HEADER.test(line)) {
+      endGroup();
+      if (custom.length > 0 && custom.at(-1) !== '') custom.push('');
+    }
+    if (isPreserved || (HEADER.test(line) && !isGeneratedHeader(line))) {
+      handWritten = true;
+      isCustom = () => true;
+      if (!isPreserved) comments.push(line);
+    } else if (isGeneratedHeader(line)) {
       const known = regenerated.get(HEADER.exec(line)?.[1] ?? '');
-      isCustom = known ? (rule) => !known.has(rule) : () => false;
-    } else if (isPattern(line) && isCustom(line.trim())) custom.push(line.trimEnd());
+      handWritten = false;
+      isCustom = known ? (text) => !known.has(text) : () => false;
+    } else if (isPattern(line)) {
+      if (isCustom(line.trim())) rules.push(line);
+      else {
+        if (rules.length > 0) endGroup();
+        comments = [];
+      }
+    } else if (line.trim() !== '' && isCustom(line.trim())) {
+      if (rules.length > 0) endGroup();
+      comments.push(line);
+    }
   }
+  endGroup();
+  if (custom.at(-1) === '') custom.pop();
   return custom;
 }
