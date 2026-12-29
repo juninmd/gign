@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'child_process';
+import { execFileSync, execSync, spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -20,7 +20,7 @@ describe('CLI on a repository with several projects', () => {
     spawnSync('git', ['-C', dir, 'check-ignore', '-q', '--no-index', file]).status === 0;
 
   beforeAll(() => {
-    execFileSync('npm', ['run', 'build'], { stdio: 'ignore' });
+    execSync('npm run build', { stdio: 'ignore' });
   });
 
   beforeEach(() => {

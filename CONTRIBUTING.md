@@ -25,6 +25,8 @@ To ensure code quality and a smooth development process, we have a robust CI/CD 
 
 ## Local Development
 
+Linux, macOS, and Windows are supported. On Windows, run the same npm commands in PowerShell or Command Prompt.
+
 1. Fork the repository and clone it locally.
 2. Run `npm ci` to install dependencies.
 3. Use `npm run build` to build the CLI locally using `esbuild`.

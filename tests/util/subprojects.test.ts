@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -27,13 +28,20 @@ describe('findSubprojects', () => {
     for (const folder of ['node_modules/x', 'vendor/x', 'dist', 'tests/fixtures', '.cache/x'])
       add(`${folder}/package.json`);
     add('real/readme.txt');
-    fs.symlinkSync(dir, path.join(dir, 'real', 'loop'), 'dir');
+    fs.symlinkSync(dir, path.join(dir, 'real', 'loop'), process.platform === 'win32' ? 'junction' : 'dir');
     expect(findSubprojects(dir, 5)).toEqual([]);
   });
 
   it('leaves out a folder whose name would write rules of its own', () => {
-    add('x\n*/go.mod');
-    expect(findSubprojects(dir)).toEqual([]);
+    // Windows cannot create a directory with a newline in its name.
+    const entries = [{ name: 'x\n*', isDirectory: () => true }] as unknown as ReturnType<typeof fs.readdirSync>;
+    const read = jest.spyOn(fs, 'readdirSync').mockReturnValueOnce(entries);
+    try {
+      expect(findSubprojects(dir)).toEqual([]);
+      expect(read).toHaveBeenCalledTimes(1);
+    } finally {
+      read.mockRestore();
+    }
   });
 });
 
@@ -48,7 +56,8 @@ describe('ignoredFolders', () => {
 describe('isMissingFrom', () => {
   it('counts only the rules of the root that reach the project', () => {
     const root = new Set(['target', 'dist', '/vendor/', '**/*.set/x', 'docs/_build/', 'src-tauri/target', '.yarn/*']);
-    const missing = (folder: string, rules: string[]) => rules.filter(isMissingFrom(root, '/nowhere', folder));
+    const missing = (folder: string, rules: string[]) =>
+      rules.filter(isMissingFrom(root, path.resolve('nowhere'), folder));
     const rules = ['target/', '/dist', 'web/dist/', '**/*.set/x', '/vendor/', 'docs/_build/', '.yarn/*', '*.pyc'];
     expect(missing('api', rules)).toEqual(['/vendor/', 'docs/_build/', '*.pyc']);
     expect(missing('src-tauri', ['src-tauri/target'])).toEqual([]);

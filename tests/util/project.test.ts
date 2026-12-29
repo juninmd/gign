@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import path from 'path';
 
 jest.unstable_mockModule('fs', () => ({
   default: {
@@ -11,6 +12,7 @@ jest.unstable_mockModule('fs', () => ({
 }));
 
 describe('project utility', () => {
+  const dir = path.resolve('dummy', 'dir');
   let project: typeof import('../../src/util/project.js').default;
   let fs: typeof import('fs');
 
@@ -34,7 +36,7 @@ describe('project utility', () => {
 
   it('should detect tags based on pattern.json and warn if .git is missing', () => {
     (fs.readdirSync as jest.Mock).mockReturnValue(['package.json']);
-    const [tags, ignorePaths] = project('/dummy');
+    const [tags, ignorePaths] = project(dir);
 
     expect(console.warn).toHaveBeenCalledWith('[gign] Initialize a git repository, use "git init" command');
     // Assuming pattern.json matches package.json to node
@@ -43,14 +45,14 @@ describe('project utility', () => {
 
   it('should not enable flatpak (whose template ignores `repo` and `builddir`) for any JSON or YAML file', () => {
     (fs.readdirSync as jest.Mock).mockReturnValue(['.git', 'package.json', 'ci.yml']);
-    const [tags] = project('/dummy');
+    const [tags] = project(dir);
 
     expect(tags).not.toContain('flatpak');
   });
 
   it('should enable flatpak when .flatpak-builder exists', () => {
     (fs.readdirSync as jest.Mock).mockReturnValue(['.git', '.flatpak-builder']);
-    const [tags] = project('/dummy');
+    const [tags] = project(dir);
 
     expect(tags).toContain('flatpak');
   });
@@ -67,9 +69,21 @@ describe('project utility', () => {
       return '';
     });
 
-    const [tags, ignorePaths] = project('/dummy/dir');
+    const [tags, ignorePaths] = project(dir);
 
     expect(tags).toContain('customtag');
+  });
+
+  it('matches nested filenames with the native path separator', () => {
+    const filename = path.join('config', 'app.json');
+    (fs.existsSync as jest.Mock).mockImplementation(
+      (file) => file === path.join(dir, '.gignrc.json') || file === path.join(dir, filename),
+    );
+    (fs.readFileSync as jest.Mock).mockReturnValue(JSON.stringify({ pattern: [{ nested: [filename] }] }));
+
+    const [tags] = project(dir);
+
+    expect(tags).toContain('nested');
   });
 
   it('should support package.json gign config', () => {
@@ -84,7 +98,7 @@ describe('project utility', () => {
       return '';
     });
 
-    const [tags, ignorePaths] = project('/dummy/dir');
+    const [tags, ignorePaths] = project(dir);
 
     expect(tags).toContain('pkgtag');
     expect(tags).toContain('node'); // from the default pattern.json
@@ -99,7 +113,7 @@ describe('project utility', () => {
       return '';
     });
 
-    const [tags, ignorePaths] = project('/dummy/dir');
+    const [tags, ignorePaths] = project(dir);
 
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('[gign] Failed to parse .gignrc.json'));
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('[gign] Failed to parse package.json'));
@@ -125,7 +139,7 @@ describe('project utility', () => {
       return '';
     });
 
-    project('/dummy/dir');
+    project(dir);
 
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('[gign] error on model of custommanual'));
   });
@@ -158,7 +172,7 @@ describe('project utility', () => {
       return '';
     });
 
-    const [tags, ignorePaths] = project('/dummy/dir');
+    const [tags, ignorePaths] = project(dir);
 
     expect(ignorePaths.custommanual.values).toContain('some_ignored_value');
     expect(ignorePaths.pathmanual.values).toContain('ignored_dir');
@@ -173,7 +187,7 @@ describe('project utility', () => {
       JSON.stringify({ pattern: [{ globtag: ['app.*.prod.js'] }, { nomatch: ['app.*.dev.js'] }] }),
     );
 
-    const [tags] = project('/dummy/dir');
+    const [tags] = project(dir);
 
     expect(tags).toContain('globtag');
     expect(tags).not.toContain('nomatch');
@@ -195,7 +209,7 @@ describe('project utility', () => {
       return JSON.stringify({ out: ['build', 'dist', 42] });
     });
 
-    const [, ignorePaths] = project('/dummy/dir');
+    const [, ignorePaths] = project(dir);
 
     expect(ignorePaths.list.values).toEqual(['build', 'dist']);
     expect(ignorePaths.missing.values).toEqual([]);
@@ -216,7 +230,7 @@ describe('project utility', () => {
       return JSON.stringify({ secret: 'leaked' });
     });
 
-    const [, ignorePaths] = project('/dummy/dir');
+    const [, ignorePaths] = project(dir);
 
     expect(ignorePaths.huge?.values).toEqual([]);
     expect(fs.readFileSync).not.toHaveBeenCalledWith(expect.stringContaining('huge.json'), 'utf8');
@@ -237,7 +251,7 @@ describe('project utility', () => {
       return JSON.stringify({ refresh_token: 'super-secret' });
     });
 
-    const [, ignorePaths] = project('/dummy/dir');
+    const [, ignorePaths] = project(dir);
 
     expect(ignorePaths.leak).toBeUndefined();
     expect(ignorePaths.abs).toBeUndefined();

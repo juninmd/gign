@@ -50,8 +50,12 @@ describe('project path containment with the real filesystem', () => {
 
   it('accepts a symlink that stays inside the project', () => {
     fs.writeFileSync(path.join(dir, 'config', 'app.json'), JSON.stringify({ build: { outDir: 'dist/' } }));
-    fs.symlinkSync(path.join(dir, 'config', 'app.json'), path.join(dir, 'link.json'));
-    writeConfig([{ filename: 'link.json', struct: 'build.outDir' }]);
+    // A directory junction works without administrator privileges on Windows.
+    const windows = process.platform === 'win32';
+    if (windows) fs.symlinkSync(path.join(dir, 'config'), path.join(dir, 'link'), 'junction');
+    else fs.symlinkSync(path.join(dir, 'config', 'app.json'), path.join(dir, 'link.json'));
+    const filename = windows ? path.join('link', 'app.json') : 'link.json';
+    writeConfig([{ filename, struct: 'build.outDir' }]);
 
     const [, ignorePaths] = getProjectTags(dir);
 

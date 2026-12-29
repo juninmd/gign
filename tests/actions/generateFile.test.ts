@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import path from 'path';
 
 jest.unstable_mockModule('fs', () => ({
   default: {
@@ -20,15 +21,15 @@ jest.unstable_mockModule('../../src/util/project.js', () => ({
 }));
 
 describe('generateFile action', () => {
+  const dir = path.resolve('dummy');
+  const gitignore = path.join(dir, '.gitignore');
   let fs: typeof import('fs');
-  let path: typeof import('path');
   let os: jest.Mock<() => string>;
   let project: jest.Mock<() => any[]>;
   let generateFile: typeof import('../../src/actions/generateFile.js').default;
 
   beforeAll(async () => {
     fs = (await import('fs')).default;
-    path = (await import('path')).default;
     os = (await import('../../src/util/os.js')).default as unknown as jest.Mock<() => string>;
     project = (await import('../../src/util/project.js')).default as unknown as jest.Mock<() => any[]>;
     generateFile = (await import('../../src/actions/generateFile.js')).default;
@@ -44,7 +45,7 @@ describe('generateFile action', () => {
   it('should warn if directory does not exist', async () => {
     (fs.existsSync as jest.Mock).mockReturnValue(false);
 
-    const ok = await generateFile('/invalid/dir');
+    const ok = await generateFile(path.resolve('invalid', 'dir'));
 
     expect(ok).toBe(false);
     expect(console.warn).toHaveBeenCalledWith('[gign] Directory does not exist');
@@ -56,12 +57,12 @@ describe('generateFile action', () => {
     os.mockReturnValue('linux');
     project.mockReturnValue([['node', 'react'], { custom: { values: ['ignored_dir'] } }]);
 
-    await generateFile('/dummy');
+    await generateFile(dir);
 
     expect(os).toHaveBeenCalled();
-    expect(project).toHaveBeenCalledWith(path.resolve('/dummy'));
+    expect(project).toHaveBeenCalledWith(dir);
     const [outputPath, content] = (fs.writeFileSync as jest.Mock).mock.calls[0] as [string, string];
-    expect(outputPath).toBe(path.resolve('/dummy/.gitignore'));
+    expect(outputPath).toBe(gitignore);
     expect(content).toContain('### linux ###');
     expect(content).toContain('### node ###\n');
     expect(content).toContain('node_modules');
@@ -72,7 +73,7 @@ describe('generateFile action', () => {
     expect(content).toContain('!.env.example');
     expect(content).toContain('id_rsa');
 
-    expect(console.info).toHaveBeenCalledWith(`[gign] generated at ${path.resolve('/dummy/.gitignore')}`);
+    expect(console.info).toHaveBeenCalledWith(`[gign] generated at ${gitignore}`);
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining('[gign] tags: linux,node,react'));
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining('[gign] manual tags: custom'));
   });
@@ -83,9 +84,9 @@ describe('generateFile action', () => {
     os.mockReturnValue('linux');
     project.mockReturnValue([[], {}]);
 
-    await generateFile('/dummy');
+    await generateFile(dir);
 
-    expect(fs.writeFileSync).toHaveBeenCalledWith(path.resolve('/dummy/.gitignore'), expect.stringContaining('*.pem'));
+    expect(fs.writeFileSync).toHaveBeenCalledWith(gitignore, expect.stringContaining('*.pem'));
     // It should log security defaults
     expect(console.info).toHaveBeenCalledWith('[gign] nothing detected (only OS and security defaults applied)');
   });
@@ -97,7 +98,7 @@ describe('generateFile action', () => {
       throw new Error('OS Error');
     });
 
-    const ok = await generateFile('/dummy');
+    const ok = await generateFile(dir);
 
     expect(ok).toBe(false);
     expect(console.error).toHaveBeenCalledWith('[gign] Error: OS Error');
@@ -110,7 +111,7 @@ describe('generateFile action', () => {
       throw 'String Error';
     });
 
-    await generateFile('/dummy');
+    await generateFile(dir);
 
     expect(console.error).toHaveBeenCalledWith('[gign] Error: String Error');
   });

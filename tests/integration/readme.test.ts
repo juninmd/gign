@@ -1,7 +1,9 @@
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import getOS from '../../src/util/os.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -9,7 +11,9 @@ const rootDir = path.resolve(__dirname, '../..');
 
 describe('README Examples and Output Tests', () => {
   const readmePath = path.join(rootDir, 'README.md');
-  const readmeContent = fs.readFileSync(readmePath, 'utf8');
+  const readmeContent = fs.readFileSync(readmePath, 'utf8').replace(/\r\n/g, '\n');
+  const run = (dir: string) =>
+    execFileSync(process.execPath, ['dist/index.js', dir], { cwd: rootDir, encoding: 'utf8', stdio: 'pipe' });
 
   beforeAll(() => {
     // Ensure project is built
@@ -17,22 +21,22 @@ describe('README Examples and Output Tests', () => {
   });
 
   it('should match the CLI output documented in README for tests/fixtures/node-ts fixture', () => {
-    const fixtureDir = path.join(rootDir, 'tests/fixtures/node-ts');
-
-    // Run gign CLI on the fixture
-    const cliOutput = execSync(`node dist/index.js ${fixtureDir}`, { cwd: rootDir }).toString().trim();
-
     // Extract output block from README
     const outputMatch = readmeContent.match(/Exemplo de saída:\s*```text\s*([\s\S]*?)\s*```/);
     expect(outputMatch).not.toBeNull();
 
-    const expectedReadmeOutput = outputMatch![1]!.trim();
-
-    // Normalize output paths for comparison (e.g., replace absolute leading dir prefix)
-    const normalizePath = (str: string) =>
-      str.replace(/generated at .*?\/tests\/fixtures\/node-ts/g, 'generated at /path/tests/fixtures/node-ts');
-
-    expect(normalizePath(cliOutput)).toBe(normalizePath(expectedReadmeOutput));
+    // Run on a copy so the host OS's rules never overwrite the tracked fixture.
+    const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gign node-ts-'));
+    try {
+      fs.cpSync(path.join(rootDir, 'tests/fixtures/node-ts'), fixtureDir, { recursive: true });
+      const expected = outputMatch![1]!
+        .trim()
+        .replace(/generated at .*[/\\]\.gitignore/, () => `generated at ${path.join(fixtureDir, '.gitignore')}`)
+        .replace('tags: linux,', `tags: ${getOS()},`);
+      expect(run(fixtureDir).trim()).toBe(expected);
+    } finally {
+      fs.rmSync(fixtureDir, { recursive: true, force: true });
+    }
   });
 
   it('should execute .gignrc.json example from README and match expected .gitignore output', () => {
@@ -60,7 +64,7 @@ describe('README Examples and Output Tests', () => {
     fs.writeFileSync(path.join(tempDir, 'config/app.json'), JSON.stringify({ build: { outDir: 'custom-dist/' } }));
 
     try {
-      execSync(`node ${path.join(rootDir, 'dist/index.js')} ${tempDir}`, { stdio: 'ignore' });
+      run(tempDir);
 
       const gitignoreContent = fs.readFileSync(path.join(tempDir, '.gitignore'), 'utf8');
 
@@ -99,7 +103,7 @@ describe('README Examples and Output Tests', () => {
     fs.writeFileSync(path.join(tempDir, 'config/app.json'), JSON.stringify({ build: { outDir: 'custom-dist/' } }));
 
     try {
-      execSync(`node ${path.join(rootDir, 'dist/index.js')} ${tempDir}`, { stdio: 'ignore' });
+      run(tempDir);
 
       const gitignoreContent = fs.readFileSync(path.join(tempDir, '.gitignore'), 'utf8');
 
